@@ -1,545 +1,1171 @@
-
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ป้ายห้ามขโมยเห็ดฟาง</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- เพิ่มไลบรารี html2canvas สำหรับบันทึกป้ายเป็นไฟล์รูปภาพ PNG ความละเอียดสูง -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-    <style>
-        * {
-            /* บังคับให้เครื่องพิมพ์พิมพ์สีพื้นหลังและสีป้ายออกมาครบถ้วน (แก้ปัญหาพิมพ์แล้วพื้นหลังขาวโพลน) */
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Kanit', sans-serif;
-        }
-
-        /* กรอบจำลองขนาด A4 แนวนอน อัตราส่วนคงที่ 1122x793 px ย่อ-ขยายตามหน้าจออัตโนมัติ */
-        #sign-scale-container {
-            width: 1122px;
-            height: 793px;
-            transform-origin: center center;
-        }
-
-        /* สไตล์สำหรับข้อความที่คลิกแก้ไขได้บนป้าย */
-        [contenteditable="true"] {
-            cursor: text;
-            transition: background-color 0.15s, outline 0.15s;
-            border-radius: 6px;
-            padding: 0 6px;
-        }
-        [contenteditable="true"]:hover {
-            outline: 2px dashed rgba(239, 68, 68, 0.5);
-        }
-        [contenteditable="true"]:focus {
-            outline: 3px solid #3b82f6;
-            background-color: rgba(255, 255, 255, 0.15);
-        }
-        
-        /* สไตล์สำหรับการสั่งพิมพ์ลงกระดาษ A4 จริง */
-        @media print {
-            @page {
-                size: A4 landscape;
-                margin: 0;
-            }
-            html, body {
-                width: 297mm !important;
-                height: 210mm !important;
-                background: white !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                overflow: hidden !important;
-            }
-            .no-print {
-                display: none !important;
-            }
-            #sign-container-wrapper {
-                padding: 0 !important;
-                margin: 0 !important;
-                width: 297mm !important;
-                height: 210mm !important;
-                display: flex !important;
-                align-items: center !important;
-                justify-content: center !important;
-                overflow: hidden !important;
-            }
-            #sign-scale-container {
-                width: 297mm !important;
-                height: 210mm !important;
-                transform: none !important;
-            }
-            #printable-sign {
-                width: 100% !important;
-                height: 100% !important;
-                border-radius: 0 !important;
-                box-shadow: none !important;
-                border-width: 14px !important;
-            }
-            [contenteditable="true"]:hover,
-            [contenteditable="true"]:focus {
-                outline: none !important;
-                background: transparent !important;
-            }
-            .ping-anim {
-                display: none !important;
-            }
-        }
-
-        .text-shadow-sm {
-            text-shadow: 2px 2px 0px rgba(0,0,0,0.15);
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartBOQ & SolarEst — ระบบคำนวณประมาณราคางานก่อสร้างและโซลาร์เซลล์</title>
+  <!-- โหลด Tailwind CSS สำหรับจัดรูปแบบทั้งหมด -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- โหลดฟอนต์ Inter และ Noto Sans Thai เพื่อความคมชัดทั้งตัวเลขและภาษาไทย -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 </head>
-<body class="bg-slate-200 min-h-screen flex flex-col lg:flex-row overflow-x-hidden">
+<body class="bg-slate-100/80 text-slate-800 font-['Inter','Noto_Sans_Thai',sans-serif] antialiased selection:bg-emerald-100 selection:text-emerald-900 overflow-x-hidden print:bg-white">
 
-    <!-- แผงควบคุม (จะถูกซ่อนเวลาสั่งพิมพ์) -->
-    <div class="no-print w-full lg:w-[400px] xl:w-[420px] shrink-0 bg-white shadow-xl p-5 flex flex-col gap-4 z-20 lg:h-screen lg:overflow-y-auto border-r border-slate-300">
+  <!-- ==================== แถบแจ้งเตือนแบบ Toast (แทน alert) ==================== -->
+  <div id="toast-container" class="fixed bottom-24 md:bottom-6 right-4 left-4 md:left-auto z-50 flex flex-col gap-2 pointer-events-none print:hidden"></div>
+
+  <!-- ==================== โมดัลยืนยันการทำรายการ (แทน confirm) ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 print:hidden">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200/90">
+      <div class="flex items-start gap-4">
+        <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="text-lg font-bold text-slate-900">ยืนยันการดำเนินการ</h3>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1.5 leading-relaxed">คุณต้องการดำเนินการนี้ใช่หรือไม่?</p>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition min-h-[44px]">
+          ยกเลิก
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition min-h-[44px]">
+          ยืนยัน
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== โมดัลจัดการโครงการ & สำรองข้อมูล (Multi-Project & JSON) ==================== -->
+  <div id="projects-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 print:hidden overflow-y-auto">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 border border-slate-200 my-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
         <div>
-            <h1 class="text-xl font-extrabold text-slate-800 flex items-center gap-2">
-                <span>🍄</span> ระบบสร้างป้ายเตือนฟาร์มเห็ดฟาง
-            </h1>
-            <p class="text-xs text-slate-500 mt-1">แก้ไขข้อความในช่องด้านล่าง หรือคลิกพิมพ์แก้ไขบนป้ายได้โดยตรง (เชื่อมข้อมูลอัตโนมัติ)</p>
+          <h3 class="text-lg font-bold text-slate-900">แฟ้มโครงการ & ย้ายไฟล์ข้ามเครื่อง</h3>
+          <p class="text-xs text-slate-500 mt-0.5">สลับโครงการลูกค้า หรือส่งออกไฟล์ .json เพื่อเปิดแก้ต่อระหว่าง Windows ↔ Android</p>
+        </div>
+        <button type="button" onclick="closeProjectsModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- ปุ่มสร้างโครงการใหม่ / ส่งออก / นำเข้า JSON -->
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button type="button" onclick="createNewProject()" class="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition min-h-[44px]">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+          <span>สร้างโครงการใหม่</span>
+        </button>
+        <button type="button" onclick="exportProjectJSON()" class="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition min-h-[44px]">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span>ส่งออกไฟล์ .JSON</span>
+        </button>
+        <label class="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition min-h-[44px] cursor-pointer">
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+          <span>นำเข้าไฟล์ .JSON</span>
+          <input id="import-json-input" type="file" accept=".json,application/json" onchange="importProjectJSON(event)" class="hidden" />
+        </label>
+      </div>
+
+      <!-- รายชื่อโครงการที่บันทึกไว้ -->
+      <div class="mt-4">
+        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">โครงการทั้งหมดในเครื่อง</span>
+        <div id="projects-list-container" class="mt-2 space-y-2 max-h-[300px] overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== โมดัลคลังราคากลางมาตรฐาน (Quick Price Catalog) ==================== -->
+  <div id="catalog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 print:hidden overflow-y-auto">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full p-6 border border-slate-200 my-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">คลังราคากลางมาตรฐาน (Quick Catalog)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">คลิกเพิ่มรายการยอดนิยมลงตาราง BOQ ได้ทันที แล้วค่อยปรับจำนวน/ราคาตามหน้างาน</p>
+        </div>
+        <button type="button" onclick="closeCatalogModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <div class="mt-4 flex flex-col sm:flex-row gap-2.5">
+        <input id="catalog-search" type="text" oninput="renderCatalogItems()" placeholder="ค้นหา เช่น แผง 600W, คอนกรีต, อินเวอร์เตอร์, ก่ออิฐ..." class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+        <select id="catalog-filter" onchange="renderCatalogItems()" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium focus:border-emerald-500 outline-none min-h-[44px]">
+          <option value="all">ทุกหมวด</option>
+          <option value="solar">งานโซลาร์เซลล์</option>
+          <option value="construction">งานก่อสร้าง</option>
+        </select>
+      </div>
+
+      <div id="catalog-list-container" class="mt-4 space-y-2 max-h-[360px] overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== โมดัลเพิ่ม / แก้ไขรายการ BOQ ==================== -->
+  <div id="item-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 print:hidden overflow-y-auto">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 my-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <h3 id="item-modal-title" class="text-lg font-bold text-slate-900">เพิ่มรายการประมาณราคา (BOQ)</h3>
+        <button type="button" onclick="closeItemModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="item-form" class="mt-4 space-y-4">
+        <input type="hidden" id="item-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">กลุ่มงานหลัก</label>
+            <select id="item-domain" onchange="updateCategoryOptions()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]">
+              <option value="construction">งานก่อสร้าง (Construction)</option>
+              <option value="solar">งานโซลาร์เซลล์ (Solar PV)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">หมวดหมู่งาน</label>
+            <select id="item-category" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]"></select>
+          </div>
         </div>
 
-        <!-- เลือกข้อความสำเร็จรูป (แก้ข้อบกพร่องด้านภาษาและสถานะปุ่ม) -->
-        <div class="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <label class="block text-xs font-bold text-slate-700 uppercase">เลือกชุดคำบนป้าย:</label>
-            <div class="grid grid-cols-1 gap-1.5" id="preset-buttons">
-                <button type="button" id="btn-preset-steal" onclick="setPreset('steal')" class="preset-btn text-left px-3 py-2 rounded-lg border-2 border-red-600 bg-red-50 text-red-900 text-xs font-bold transition flex items-center justify-between">
-                    <span>1. ห้ามขโมยเห็ดฟาง ก่อนได้รับอนุญาต (ตามคำสั่งเดิม)</span>
-                    <span class="text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded">เลือกอยู่</span>
-                </button>
-                <button type="button" id="btn-preset-pick" onclick="setPreset('pick')" class="preset-btn text-left px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 transition flex items-center justify-between">
-                    <span>2. ห้ามเก็บเห็ดฟาง ก่อนได้รับอนุญาต (แนะนำ/ถูกต้องตามหลักภาษา)</span>
-                </button>
-                <button type="button" id="btn-preset-strict" onclick="setPreset('strict')" class="preset-btn text-left px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 transition flex items-center justify-between">
-                    <span>3. ห้ามลักขโมยเห็ดฟางเด็ดขาด (ชัดเจน/ดุดัน)</span>
-                </button>
-            </div>
-            <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-1">
-                💡 <b>ข้อสังเกต:</b> คำว่า <i>"ห้ามขโมย...ก่อนได้รับอนุญาต"</i> อาจตีความเพี้ยนได้ว่าสามารถขออนุญาตขโมยได้ หากต้องการความรัดกุมทางกฎหมาย แนะนำตัวเลือกที่ 2 หรือ 3 ครับ
-            </p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">ชื่อรายการ / รายละเอียดวัสดุและงาน</label>
+          <input id="item-name" type="text" required placeholder="เช่น งานเทคอนกรีตพื้นเสริมเหล็ก หนา 15 ซม." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
         </div>
 
-        <!-- แก้ไขข้อความ -->
-        <div class="space-y-2.5 border-t border-slate-200 pt-3">
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label class="block text-xs font-bold text-slate-600">หัวข้อป้ายด้านบน</label>
-                    <input type="text" id="input-header" value="ประกาศเตือน!" oninput="syncFromInputs()" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-600">เบอร์โทรติดต่อ (เว้นว่างได้)</label>
-                    <input type="text" id="input-phone" value="ติดต่อขอซื้อ/อนุญาต โทร. 08X-XXX-XXXX" oninput="syncFromInputs()" placeholder="เว้นว่างเพื่อซ่อน" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-red-500">
-                </div>
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600">ข้อความหลัก (บรรทัดที่ 1)</label>
-                <input type="text" id="input-main1" value="ห้ามขโมยเห็ดฟาง" oninput="syncFromInputs()" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600">ข้อความรอง (บรรทัดที่ 2)</label>
-                <input type="text" id="input-main2" value="ก่อนได้รับอนุญาต" oninput="syncFromInputs()" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600">อัตราค่าปรับ</label>
-                <input type="text" id="input-fine" value="ฝ่าฝืนปรับ 2,000 - 5,000 บาท" oninput="syncFromInputs()" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-sm font-bold text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500">
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600">ข้อความกำกับด้านล่าง</label>
-                <input type="text" id="input-footer" value="และดำเนินคดีตามกฎหมายถึงที่สุด • พื้นที่นี้มีกล้องวงจรปิดบันทึกภาพ 24 ชม." oninput="syncFromInputs()" class="mt-1 w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
-            </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ปริมาณ (Qty)</label>
+            <input id="item-qty" type="number" step="0.01" min="0.01" required value="1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">หน่วยนับ (Unit)</label>
+            <input id="item-unit" type="text" required placeholder="ตร.ม., ลบ.ม., ชุด, งาน" value="ตร.ม." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+          </div>
         </div>
 
-        <!-- เลือกโทนสีและขนาดตัวอักษร -->
-        <div class="space-y-2 border-t border-slate-200 pt-3">
-            <label class="block text-xs font-bold text-slate-700">โทนสีป้าย:</label>
-            <div class="grid grid-cols-3 gap-2">
-                <button type="button" id="theme-red" onclick="setTheme('red')" class="py-2 px-2 rounded-lg bg-red-600 text-white font-bold text-xs shadow ring-2 ring-offset-2 ring-red-600 transition">
-                    ขาว-แดง (มาตรฐาน)
-                </button>
-                <button type="button" id="theme-yellow" onclick="setTheme('yellow')" class="py-2 px-2 rounded-lg bg-amber-400 text-black font-bold text-xs shadow hover:bg-amber-500 transition">
-                    เหลือง-ดำ (สะดุดตา)
-                </button>
-                <button type="button" id="theme-dark" onclick="setTheme('dark')" class="py-2 px-2 rounded-lg bg-slate-900 text-white font-bold text-xs shadow hover:bg-slate-800 transition">
-                    ดำ-แดง (ดุดัน)
-                </button>
-            </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ค่าวัสดุ / หน่วย (บาท)</label>
+            <input id="item-mat-price" type="number" step="0.01" min="0" required value="0" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ค่าแรง / หน่วย (บาท)</label>
+            <input id="item-lab-price" type="number" step="0.01" min="0" required value="0" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+          </div>
         </div>
 
-        <!-- ตัวเลือกเสริม -->
-        <div class="space-y-2 border-t border-slate-200 pt-3">
-            <label class="flex items-center justify-between cursor-pointer">
-                <span class="text-xs font-bold text-slate-700">แสดงป้ายกล้องวงจรปิด (CCTV 24 ชม.)</span>
-                <input type="checkbox" id="toggle-cctv" checked onchange="toggleCCTV()" class="w-4 h-4 accent-red-600 rounded cursor-pointer">
-            </label>
-            <label class="flex items-center justify-between cursor-pointer">
-                <span class="text-xs font-bold text-slate-700">แสดงรูเจาะตาไก่ 4 มุม (สำหรับป้ายไวนิล/เคลือบแข็ง)</span>
-                <input type="checkbox" id="toggle-eyelets" onchange="toggleEyelets()" class="w-4 h-4 accent-red-600 rounded cursor-pointer">
-            </label>
+        <div class="bg-emerald-50/70 rounded-2xl p-3.5 border border-emerald-200/80 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-600">ต้นทุนทางตรงรายการนี้:</span>
+          <span id="item-modal-preview-total" class="text-base font-bold text-emerald-700 tabular-nums">0.00 บาท</span>
         </div>
 
-        <!-- ปุ่มใช้งานจริง: ดาวน์โหลดรูปภาพ และ สั่งพิมพ์ -->
-        <div class="mt-auto pt-3 border-t border-slate-200 space-y-2">
-            <!-- ปุ่มดาวน์โหลดรูปภาพ PNG (ใช้งานได้ 100% ทุกอุปกรณ์และส่งร้านป้ายได้ทันที) -->
-            <button type="button" id="btn-download" onclick="downloadSignImage()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-extrabold text-base rounded-xl shadow-md flex items-center justify-center gap-2 transition">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span id="download-btn-text">ดาวน์โหลดเป็นรูปภาพ (PNG คมชัดสูง)</span>
-            </button>
-
-            <!-- ปุ่มสั่งพิมพ์ผ่านเครื่องพิมพ์ -->
-            <button type="button" onclick="printSign()" class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm rounded-xl shadow flex items-center justify-center gap-2 transition">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                </svg>
-                สั่งพิมพ์ออกเครื่องปริ้นเตอร์ / บันทึก PDF (A4)
-            </button>
-
-            <div id="status-msg" class="hidden text-xs font-bold text-center py-1.5 px-3 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200"></div>
+        <div class="pt-2 flex items-center justify-end gap-2.5">
+          <button type="button" onclick="closeItemModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition min-h-[44px]">
+            ยกเลิก
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition min-h-[44px]">
+            บันทึกรายการ
+          </button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== ส่วนหัวของแอปพลิเคชัน (Executive Glass Header) ==================== -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md text-white border-b border-slate-800 shadow-md print:hidden">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- โลโก้และปุ่มสลับแฟ้มโครงการ -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-900/40 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">SmartBOQ & SolarEst</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">PRO</span>
+          </div>
+          <button type="button" onclick="openProjectsModal()" class="flex items-center gap-1 text-[11px] sm:text-xs text-slate-300 hover:text-emerald-300 transition truncate max-w-[190px] sm:max-w-[300px]">
+            <svg class="w-3.5 h-3.5 shrink-0 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
+            <span id="header-active-project" class="truncate">โครงการติดตั้งระบบ Solar 5 kW</span>
+            <svg class="w-3 h-3 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ปุ่มเครื่องมือด่วน (Quick Actions) -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="openProjectsModal()" title="จัดการโครงการ / ส่งออก JSON" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition min-h-[40px]">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
+          <span class="hidden lg:inline">แฟ้ม / ย้ายเครื่อง</span>
+        </button>
+
+        <button type="button" onclick="copySummaryToClipboard()" title="คัดลอกสรุปส่ง LINE" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition min-h-[40px]">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+          <span class="hidden sm:inline">ส่ง LINE</span>
+        </button>
+
+        <button type="button" onclick="exportCSV()" title="ส่งออกไฟล์ Excel (.csv)" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition min-h-[40px]">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          <span class="hidden md:inline">Excel</span>
+        </button>
+
+        <button type="button" onclick="printQuotation()" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-950 bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 shadow-sm transition min-h-[40px]">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+          <span>พิมพ์ PDF</span>
+        </button>
+      </div>
     </div>
 
-    <!-- พื้นที่แสดงตัวอย่างป้าย (ย่อ-ขยายสัดส่วนอัตโนมัติไม่ให้ข้อความล้นกรอบบนมือถือ) -->
-    <div id="sign-container-wrapper" class="flex-1 p-3 md:p-8 flex items-center justify-center overflow-hidden min-h-[340px] relative">
-        
-        <div id="sign-scale-container" class="flex items-center justify-center">
-            <!-- ตัวป้ายขนาดมาตรฐาน A4 แนวนอน (1122 x 793 px) เอา select-none ออกเพื่อให้คลิกแก้ไขข้อความได้จริง -->
-            <div id="printable-sign" class="w-full h-full bg-white border-[16px] border-red-600 rounded-3xl shadow-2xl flex flex-col justify-between overflow-hidden relative">
-                
-                <!-- จุดมาร์คเจาะตาไก่ 4 มุม (ซ่อนไว้เป็นค่าเริ่มต้น) -->
-                <div id="eyelets-layer" class="hidden pointer-events-none absolute inset-0 z-30">
-                    <div class="w-6 h-6 rounded-full border-4 border-slate-500 bg-white/80 absolute top-3 left-3 shadow-inner"></div>
-                    <div class="w-6 h-6 rounded-full border-4 border-slate-500 bg-white/80 absolute top-3 right-3 shadow-inner"></div>
-                    <div class="w-6 h-6 rounded-full border-4 border-slate-500 bg-white/80 absolute bottom-3 left-3 shadow-inner"></div>
-                    <div class="w-6 h-6 rounded-full border-4 border-slate-500 bg-white/80 absolute bottom-3 right-3 shadow-inner"></div>
-                </div>
-
-                <!-- แถบหัวป้าย -->
-                <div id="sign-header-bg" class="bg-red-600 text-white py-4 px-10 flex items-center justify-center gap-5 shadow-md relative shrink-0">
-                    <!-- ไอคอนระวังซ้าย -->
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14 text-yellow-300 shrink-0 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
-                        <path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" />
-                    </svg>
-
-                    <h2 id="sign-header" contenteditable="true" spellcheck="false" oninput="syncFromSign('header')" class="text-6xl font-black tracking-wider uppercase text-center text-yellow-300 drop-shadow-[0_3px_3px_rgba(0,0,0,0.4)] leading-tight">ประกาศเตือน!</h2>
-
-                    <!-- ไอคอนระวังขวา -->
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14 text-yellow-300 shrink-0 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
-                        <path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" />
-                    </svg>
-                </div>
-
-                <!-- เนื้อหาหลักตรงกลาง -->
-                <div class="flex-1 flex flex-col items-center justify-center px-8 py-2 relative min-h-0">
-                    
-                    <!-- ป้าย CCTV มุมขวาบนของพื้นที่กลาง -->
-                    <div id="cctv-badge" class="absolute top-4 right-6 bg-slate-900 text-white px-4 py-2.5 rounded-2xl flex items-center gap-3 shadow-lg border-2 border-slate-700">
-                        <span class="relative flex h-4 w-4 shrink-0">
-                            <span class="ping-anim animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                            <span class="relative inline-flex rounded-full h-4 w-4 bg-red-600"></span>
-                        </span>
-                        <!-- ไอคอนกล้อง CCTV -->
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-yellow-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19.5 6h-15A2.5 2.5 0 002 8.5v7A2.5 2.5 0 004.5 18h15a2.5 2.5 0 002.5-2.5v-7A2.5 2.5 0 0019.5 6zm-7.5 8.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/>
-                            <circle cx="12" cy="11" r="1.5"/>
-                        </svg>
-                        <div class="text-left leading-tight">
-                            <div class="text-sm font-extrabold text-yellow-400 tracking-wider">CCTV 24 HR</div>
-                            <div class="text-xs font-bold text-white">บันทึกภาพตลอดเวลา</div>
-                        </div>
-                    </div>
-
-                    <!-- สัญลักษณ์ห้ามเก็บเห็ดฟาง -->
-                    <div class="relative w-44 h-44 flex items-center justify-center mb-2 shrink-0">
-                        <!-- รูปเห็ดฟาง (SVG วาดพิเศษให้ดูเป็นเห็ดฟางดอกบานและดอกตูม) -->
-                        <svg viewBox="0 0 200 200" class="w-36 h-36">
-                            <!-- เห็ดฟางดอกบาน -->
-                            <g transform="translate(15, 10)">
-                                <path d="M65 110 C60 145, 55 165, 85 165 C115 165, 110 145, 105 110 Z" fill="#F5E6D3" stroke="#5C4033" stroke-width="5"/>
-                                <path d="M55 135 C55 162, 70 170, 85 170 C100 170, 115 162, 115 135 C105 145, 95 150, 85 140 C75 150, 65 145, 55 135 Z" fill="#8B5A2B" stroke="#5C4033" stroke-width="5" stroke-linejoin="round"/>
-                                <path d="M25 110 C25 55, 65 40, 85 40 C105 40, 145 55, 145 110 C115 118, 55 118, 25 110 Z" fill="#A07855" stroke="#5C4033" stroke-width="5" stroke-linejoin="round"/>
-                                <path d="M45 75 C60 50, 75 43, 85 43 C95 43, 110 50, 125 75 C105 68, 65 68, 45 75 Z" fill="#6E4726"/>
-                            </g>
-                            <!-- เห็ดฟางดอกตูม -->
-                            <g transform="translate(105, 85)">
-                                <ellipse cx="35" cy="50" rx="26" ry="34" fill="#D2B48C" stroke="#5C4033" stroke-width="5"/>
-                                <path d="M15 35 C20 18, 50 18, 55 35 C42 30, 28 30, 15 35 Z" fill="#6E4726"/>
-                                <path d="M9 55 C12 78, 25 85, 35 85 C45 85, 58 78, 61 55 C48 65, 22 65, 9 55 Z" fill="#8B5A2B" stroke="#5C4033" stroke-width="4"/>
-                            </g>
-                        </svg>
-
-                        <!-- สัญลักษณ์วงกลมขีดฆ่าสีแดงทับ -->
-                        <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full text-red-600 drop-shadow-md pointer-events-none">
-                            <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="10"/>
-                            <line x1="19" y1="19" x2="81" y2="81" stroke="currentColor" stroke-width="10"/>
-                        </svg>
-                    </div>
-
-                    <!-- ข้อความหลัก -->
-                    <div class="text-center space-y-2 w-full">
-                        <div>
-                            <h1 id="sign-main1" contenteditable="true" spellcheck="false" oninput="syncFromSign('main1')" class="text-[76px] font-black text-red-600 tracking-tight leading-none text-shadow-sm inline-block">ห้ามขโมยเห็ดฟาง</h1>
-                        </div>
-                        <div>
-                            <h2 id="sign-main2" contenteditable="true" spellcheck="false" oninput="syncFromSign('main2')" class="text-[56px] font-extrabold text-slate-900 tracking-tight leading-tight inline-block">ก่อนได้รับอนุญาต</h2>
-                        </div>
-                        <div id="phone-wrapper" class="pt-1">
-                            <span id="sign-phone" contenteditable="true" spellcheck="false" oninput="syncFromSign('phone')" class="inline-block bg-emerald-700 text-white text-2xl font-bold px-6 py-1.5 rounded-full shadow">ติดต่อขอซื้อ/อนุญาต โทร. 08X-XXX-XXXX</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- แถบคาดอัตราค่าปรับด้านล่าง -->
-                <div class="px-8 pb-6 pt-1 flex flex-col items-center gap-2.5 shrink-0">
-                    <div id="fine-box" class="w-full bg-yellow-400 border-4 border-slate-900 rounded-2xl py-3.5 px-6 shadow-lg text-center">
-                        <p id="sign-fine" contenteditable="true" spellcheck="false" oninput="syncFromSign('fine')" class="text-5xl font-black text-slate-900 tracking-wide leading-tight">ฝ่าฝืนปรับ 2,000 - 5,000 บาท</p>
-                    </div>
-                    <p id="sign-footer" contenteditable="true" spellcheck="false" oninput="syncFromSign('footer')" class="text-xl font-bold text-slate-700 text-center">และดำเนินคดีตามกฎหมายถึงที่สุด • พื้นที่นี้มีกล้องวงจรปิดบันทึกภาพ 24 ชม.</p>
-                </div>
-
-            </div>
+    <!-- แถบเลือกโหมดการทำงาน (Navigation Tabs) -->
+    <div class="bg-white border-b border-slate-200 text-slate-700">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 overflow-x-auto py-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-tab="overview" onclick="switchTab('overview')" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition min-h-[40px] flex items-center gap-2 bg-slate-900 text-white shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+            <span>1. ใบเสนอราคา & BOQ</span>
+          </button>
+          <button type="button" data-tab="construction" onclick="switchTab('construction')" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition min-h-[40px] flex items-center gap-2 text-slate-600 hover:bg-slate-100">
+            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" /></svg>
+            <span>2. คำนวณงานก่อสร้าง</span>
+            <span id="badge-construction-count" class="px-2 py-0.5 text-[11px] rounded-full bg-blue-100 text-blue-700 font-bold tabular-nums">0</span>
+          </button>
+          <button type="button" data-tab="solar" onclick="switchTab('solar')" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition min-h-[40px] flex items-center gap-2 text-slate-600 hover:bg-slate-100">
+            <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+            <span>3. ออกแบบโซลาร์ & ROI</span>
+            <span id="badge-solar-count" class="px-2 py-0.5 text-[11px] rounded-full bg-emerald-100 text-emerald-700 font-bold tabular-nums">0</span>
+          </button>
         </div>
+
+        <!-- สวิตช์ด่วน: โหมดเสนอราคาลูกค้า (ซ่อนกำไร) -->
+        <label class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 cursor-pointer shrink-0 select-none">
+          <input id="quick-customer-view" type="checkbox" onchange="toggleCustomerView(this.checked)" class="w-4 h-4 accent-amber-600 rounded cursor-pointer" />
+          <span class="text-xs font-bold text-amber-900">โหมดเสนอลูกค้า (ซ่อนบรรทัดกำไร)</span>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== พื้นที่เนื้อหาหลัก (Main Content) ==================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12 print:p-0 print:max-w-none">
+
+    <!-- หัวเอกสารใบเสนอราคาอย่างเป็นทางการ (แสดงเฉพาะตอนสั่งพิมพ์ PDF/A4) -->
+    <div class="hidden print:block mb-5 border-b-2 border-slate-900 pb-4">
+      <div class="flex justify-between items-start gap-6">
+        <div class="flex-1">
+          <div class="inline-block px-2.5 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold tracking-wider uppercase mb-1">QUOTATION & BOQ</div>
+          <h1 class="text-2xl font-extrabold text-slate-900">ใบเสนอราคาและรายการประมาณราคา (BOQ)</h1>
+          <p class="text-sm font-bold text-slate-800 mt-1" id="print-contractor-name"></p>
+          <p class="text-xs text-slate-600" id="print-contractor-phone"></p>
+        </div>
+        <div class="text-right text-xs text-slate-700 space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-300 min-w-[210px]">
+          <p>เลขที่เอกสาร: <strong id="print-doc-no" class="text-slate-900"></strong></p>
+          <p>วันที่เสนอราคา: <strong id="print-date" class="text-slate-900"></strong></p>
+          <p>กำหนดยืนราคา: <strong id="print-validity" class="text-slate-900"></strong></p>
+        </div>
+      </div>
+      <div class="mt-3 pt-3 border-t border-slate-200 grid grid-cols-2 gap-4 text-xs">
+        <div>
+          <span class="text-slate-500">เรียน (ลูกค้า / เจ้าของโครงการ):</span>
+          <p id="print-client-name" class="font-bold text-slate-900 text-sm"></p>
+          <p id="print-client-address" class="text-slate-600"></p>
+        </div>
+        <div>
+          <span class="text-slate-500">ชื่อโครงการ / ขอบเขตงาน:</span>
+          <p id="print-project-name" class="font-bold text-slate-900 text-sm"></p>
+        </div>
+      </div>
     </div>
 
-    <script>
-        // ระบบปรับขนาดป้ายอัตโนมัติ (Responsive Scaling) เพื่อให้แสดงผลเหมือนกระดาษ A4 จริงทุกหน้าจอโดยไม่ล้นกรอบ
-        function adjustSignScale() {
-            const wrapper = document.getElementById('sign-container-wrapper');
-            const scaleContainer = document.getElementById('sign-scale-container');
-            if (!wrapper || !scaleContainer) return;
+    <!-- การ์ดสรุปตัวเลขสำคัญ 4 ช่องด้านบน (KPI Summary Cards) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 print:hidden">
+      <!-- การ์ด 1: ค่าวัสดุรวม -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">ค่าวัสดุรวม</span>
+          <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+          </span>
+        </div>
+        <div id="kpi-material" class="mt-2 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">฿0</div>
+        <p id="kpi-material-pct" class="text-[11px] text-slate-500 mt-1">สัดส่วน 0% ของต้นทุนตรง</p>
+      </div>
 
-            const availableWidth = wrapper.clientWidth - 24;
-            const availableHeight = wrapper.clientHeight - 24;
-            const baseWidth = 1122;
-            const baseHeight = 793;
+      <!-- การ์ด 2: ค่าแรงงานรวม -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">ค่าแรงงานรวม</span>
+          <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+          </span>
+        </div>
+        <div id="kpi-labor" class="mt-2 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">฿0</div>
+        <p id="kpi-labor-pct" class="text-[11px] text-slate-500 mt-1">สัดส่วน 0% ของต้นทุนตรง</p>
+      </div>
 
-            const scaleX = availableWidth / baseWidth;
-            const scaleY = availableHeight / baseHeight;
-            const scale = Math.min(scaleX, scaleY, 1);
+      <!-- การ์ด 3: กำไร/ดำเนินการ + ภาษี -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">กำไร + VAT</span>
+          <span class="w-8 h-8 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+          </span>
+        </div>
+        <div id="kpi-markup-vat" class="mt-2 text-lg sm:text-2xl font-extrabold text-slate-900 tabular-nums">฿0</div>
+        <p id="kpi-markup-detail" class="text-[11px] text-slate-500 mt-1 truncate">กำไร+เผื่อ 20% + VAT 7%</p>
+      </div>
 
-            scaleContainer.style.transform = `scale(${scale})`;
-            // ปรับความสูง wrapper บนหน้าจอมือถือให้พอดีกับป้ายที่ย่อแล้ว
-            if (window.innerWidth < 1024) {
-                wrapper.style.height = `${(baseHeight * scale) + 32}px`;
-            } else {
-                wrapper.style.height = '';
-            }
+      <!-- การ์ด 4: ยอดเสนอราคาสุทธิ -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-900 rounded-2xl p-4 sm:p-5 text-white shadow-lg shadow-slate-900/15">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider">ยอดเสนอราคาสุทธิ</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">NET</span>
+        </div>
+        <div id="kpi-grand-total" class="mt-2 text-xl sm:text-2xl font-extrabold text-white tabular-nums">฿0</div>
+        <p id="kpi-sub-metric" class="text-[11px] text-emerald-200/90 mt-1 truncate">รวมทั้งสิ้น 0 รายการ BOQ</p>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         TAB 1: ภาพรวม ใบเสนอราคา ตั้งค่าการเงิน ตาราง BOQ และงวดชำระเงิน
+         ========================================================================= -->
+    <div id="panel-overview" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 print:hidden">
+        <!-- ข้อมูลโครงการและหัวใบเสนอราคา -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:col-span-7 flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-emerald-500"></span>
+                ข้อมูลหัวใบเสนอราคา
+              </h2>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="confirmResetDemo()" class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl transition">
+                  ชุดตัวอย่าง 5 kW
+                </button>
+                <button type="button" onclick="confirmClearAll()" class="text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 rounded-xl transition">
+                  ล้างรายการ
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อโครงการ / ขอบเขตงาน</label>
+                <input id="meta-project" type="text" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[42px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อลูกค้า / เจ้าของงาน</label>
+                <input id="meta-client" type="text" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[42px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ที่อยู่หน้างาน / ติดต่อลูกค้า</label>
+                <input id="meta-client-address" type="text" oninput="updateMeta()" placeholder="เช่น อ.เมือง จ.พะเยา โทร 08x-xxx-xxxx" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[42px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">ผู้เสนอราคา / บริษัทผู้รับเหมา</label>
+                <input id="meta-contractor" type="text" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[42px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">เบอร์โทร / LINE ผู้เสนอราคา</label>
+                <input id="meta-contractor-phone" type="text" oninput="updateMeta()" placeholder="เช่น โทร 081-234-5678 | LINE: @smartboq" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[42px]" />
+              </div>
+              <div class="grid grid-cols-3 gap-2 sm:col-span-2">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">วันที่</label>
+                  <input id="meta-date" type="date" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs sm:text-sm focus:border-emerald-500 outline-none min-h-[42px]" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">เลขที่เอกสาร</label>
+                  <input id="meta-docno" type="text" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm focus:border-emerald-500 outline-none min-h-[42px]" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">ยืนราคา (วัน)</label>
+                  <input id="meta-validity" type="number" min="1" max="365" value="30" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs sm:text-sm tabular-nums focus:border-emerald-500 outline-none min-h-[42px]" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- แถบสัดส่วนงานก่อสร้าง vs งานโซลาร์เซลล์ -->
+          <div class="mt-5 pt-4 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold text-slate-600">สัดส่วนต้นทุนตรงตามกลุ่มงาน</span>
+              <div class="flex items-center gap-4 text-xs">
+                <span class="flex items-center gap-1.5 font-medium text-blue-700">
+                  <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                  ก่อสร้าง: <strong id="bar-label-const" class="tabular-nums">฿0</strong>
+                </span>
+                <span class="flex items-center gap-1.5 font-medium text-emerald-700">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  โซลาร์เซลล์: <strong id="bar-label-solar" class="tabular-nums">฿0</strong>
+                </span>
+              </div>
+            </div>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+              <div id="bar-fill-const" class="bg-blue-600 h-full transition-all duration-300" style="width: 50%"></div>
+              <div id="bar-fill-solar" class="bg-emerald-500 h-full transition-all duration-300" style="width: 50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ตั้งค่าการเงิน: กำไร ค่าเผื่อ ส่วนลด VAT โหมดเสนอลูกค้า และโหมดค่าแรงล้วน -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:col-span-5 flex flex-col justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-4">
+              <span class="w-2 h-5 rounded-full bg-amber-500"></span>
+              ตั้งค่ากำไร ส่วนลด ภาษี และมุมมองเอกสาร
+            </h2>
+
+            <div class="space-y-3.5">
+              <!-- สวิตช์โหมดธุรกิจ 2 ตัว -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-amber-50/80 border border-amber-200 cursor-pointer select-none">
+                  <div>
+                    <span class="text-xs font-bold text-amber-950 block">โหมดเสนอลูกค้า</span>
+                    <span class="text-[10px] text-amber-700">ซ่อนกำไร/เฉลี่ยในราคาต่อหน่วย</span>
+                  </div>
+                  <input id="setting-customer-view" type="checkbox" onchange="toggleCustomerView(this.checked)" class="w-5 h-5 accent-amber-600 rounded cursor-pointer shrink-0" />
+                </label>
+
+                <label class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+                  <div>
+                    <span class="text-xs font-bold text-slate-800 block">คิดเฉพาะค่าแรง</span>
+                    <span class="text-[10px] text-slate-500">กรณีลูกค้าซื้อวัสดุเอง</span>
+                  </div>
+                  <input id="setting-labor-only" type="checkbox" onchange="toggleLaborOnly(this.checked)" class="w-5 h-5 accent-slate-800 rounded cursor-pointer shrink-0" />
+                </label>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                  <span>ค่าดำเนินการและกำไร (Overhead & Profit)</span>
+                  <span id="label-profit-pct" class="text-emerald-700 font-bold tabular-nums">15%</span>
+                </div>
+                <input id="setting-profit" type="range" min="0" max="50" step="1" value="15" oninput="updateFinancialSettings()" class="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                  <span>ค่าเผื่อเหลือเผื่อขาด (Contingency)</span>
+                  <span id="label-contingency-pct" class="text-blue-700 font-bold tabular-nums">5%</span>
+                </div>
+                <input id="setting-contingency" type="range" min="0" max="20" step="1" value="5" oninput="updateFinancialSettings()" class="w-full accent-blue-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">ส่วนลดพิเศษ (บาท)</label>
+                  <input id="setting-discount" type="number" min="0" step="100" value="0" oninput="updateFinancialSettings()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-emerald-500 outline-none min-h-[42px]" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">ภาษีมูลค่าเพิ่ม (VAT 7%)</label>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" id="vat-include-btn" onclick="setVatMode(true)" class="py-2 px-2 rounded-xl text-xs font-bold border transition min-h-[42px] bg-emerald-50 border-emerald-500 text-emerald-800">
+                      +7%
+                    </button>
+                    <button type="button" id="vat-exclude-btn" onclick="setVatMode(false)" class="py-2 px-2 rounded-xl text-xs font-bold border transition min-h-[42px] bg-white border-slate-200 text-slate-600 hover:bg-slate-50">
+                      ไม่คิด
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+            <span>ระบบบันทึกอัตโนมัติ (Offline Ready)</span>
+            <span class="text-emerald-600 font-semibold flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              บันทึกแล้ว
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ตารางสรุป BOQ รวมทั้งโครงการ (แสดงทั้งบนหน้าจอและตอนพิมพ์) -->
+      <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden print:rounded-none print:border-slate-400 print:shadow-none">
+        <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 print:hidden">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">รายการประมาณราคา (Bill of Quantities — BOQ)</h2>
+              <span id="boq-view-badge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">โหมดเสนอลูกค้า (รวมกำไรในราคาต่อหน่วยแล้ว)</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">แก้จำนวนได้ทันทีในตาราง จัดลำดับขึ้น-ลง หรือกดเพิ่มรายการจากคลังราคากลาง</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-domain" onchange="renderBOQTable()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 focus:border-emerald-500 outline-none min-h-[42px]">
+              <option value="all">ทุกกลุ่มงาน</option>
+              <option value="construction">เฉพาะงานก่อสร้าง</option>
+              <option value="solar">เฉพาะงานโซลาร์เซลล์</option>
+            </select>
+            <button type="button" onclick="openCatalogModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 bg-amber-100 hover:bg-amber-200 transition min-h-[42px]">
+              <svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>
+              <span>คลังราคากลาง</span>
+            </button>
+            <button type="button" onclick="openItemModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition min-h-[42px]">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+              <span>เพิ่มรายการเอง</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider print:bg-slate-100 print:text-slate-900">
+                <th class="py-3.5 px-3 w-12 text-center">#</th>
+                <th class="py-3.5 px-3 min-w-[210px]">รายการงาน / รายละเอียดวัสดุ</th>
+                <th class="py-3.5 px-2.5 text-right w-24">ปริมาณ</th>
+                <th class="py-3.5 px-2.5 text-center w-16">หน่วย</th>
+                <th class="py-3.5 px-2.5 text-right w-28">ค่าวัสดุ/หน่วย</th>
+                <th class="py-3.5 px-2.5 text-right w-28">ค่าแรง/หน่วย</th>
+                <th class="py-3.5 px-3.5 text-right w-32">รวมเป็นเงิน (บาท)</th>
+                <th class="py-3.5 px-2.5 text-center w-28 print:hidden">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="boq-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+            <tfoot id="boq-table-foot" class="bg-slate-50/90 border-t-2 border-slate-300 text-xs sm:text-sm font-semibold"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- เงื่อนไขงวดการชำระเงินและการรับประกัน (แสดงทั้งบนเว็บและตอนพิมพ์ใบเสนอราคา) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 print:grid-cols-12 print:gap-4 print:mt-4">
+        <!-- ตารางแบ่งงวดชำระเงิน (Payment Milestones) -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:col-span-7 print:col-span-7 print:rounded-xl print:p-4 print:border-slate-300 print:shadow-none">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-2 h-4 rounded-full bg-blue-600 print:hidden"></span>
+              เงื่อนไขการแบ่งงวดชำระเงิน (Payment Terms)
+            </h3>
+            <div class="flex items-center gap-2 print:hidden">
+              <span id="payment-pct-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 tabular-nums">รวม 100%</span>
+              <button type="button" onclick="addPaymentMilestone()" class="text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition">+ เพิ่มงวด</button>
+            </div>
+          </div>
+
+          <div id="payment-milestones-container" class="space-y-2"></div>
+        </div>
+
+        <!-- เงื่อนไขการรับประกันและหมายเหตุ -->
+        <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:col-span-5 print:col-span-5 print:rounded-xl print:p-4 print:border-slate-300 print:shadow-none">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
+            <span class="w-2 h-4 rounded-full bg-emerald-500 print:hidden"></span>
+            การรับประกันและหมายเหตุ
+          </h3>
+          <textarea id="meta-warranty" rows="5" oninput="updateMeta()" class="w-full rounded-xl border border-slate-300 p-3 text-xs sm:text-sm text-slate-700 leading-relaxed focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none print:hidden"></textarea>
+          <div id="print-warranty-text" class="hidden print:block text-xs text-slate-700 whitespace-pre-line leading-relaxed"></div>
+        </div>
+      </div>
+
+      <!-- ช่องลงนามสำหรับหน้าพิมพ์ใบเสนอราคา A4 -->
+      <div class="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-300 text-xs">
+        <div class="text-center">
+          <div class="h-14 border-b border-dashed border-slate-400 w-3/4 mx-auto"></div>
+          <p class="mt-2 font-bold text-slate-900">ผู้เสนอราคา / วิศวกรประมาณราคา</p>
+          <p class="text-slate-500 mt-0.5">วันที่ ________ / ________ / ________</p>
+        </div>
+        <div class="text-center">
+          <div class="h-14 border-b border-dashed border-slate-400 w-3/4 mx-auto"></div>
+          <p class="mt-2 font-bold text-slate-900">ผู้อนุมัติสั่งจ้าง / เจ้าของโครงการ</p>
+          <p class="text-slate-500 mt-0.5">วันที่ ________ / ________ / ________</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         TAB 2: เครื่องมือคำนวณงานก่อสร้างด่วน (Construction Quick Estimator)
+         ========================================================================= -->
+    <div id="panel-construction" class="tab-panel hidden space-y-6 print:hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm space-y-5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 mb-2">
+              Construction Estimator
+            </span>
+            <h2 class="text-lg font-bold text-slate-900">คำนวณประมาณราคาก่อสร้างด่วน</h2>
+            <p class="text-xs text-slate-500 mt-1">ประเมินงบตามพื้นที่ใช้สอย เกรดวัสดุ และค่าเผื่อสูญเสีย แล้วสร้างรายการ BOQ แยกหมวดอัตโนมัติ</p>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">ประเภทงานก่อสร้าง</label>
+              <select id="const-type" onchange="calculateConstructionPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none min-h-[44px]">
+                <option value="house_standard">บ้านพักอาศัย 1-2 ชั้น (มาตรฐานกลาง)</option>
+                <option value="house_modern">บ้านพักอาศัยโมเดิร์น / รีโนเวทพรีเมียม</option>
+                <option value="warehouse">อาคารโกดัง / โรงงานโครงสร้างเหล็ก</option>
+                <option value="carport_roof">ต่อเติมหลังคาโรงจอดรถ / โครงสร้างรับแผงโซลาร์</option>
+                <option value="concrete_slab">งานเทพื้นคอนกรีตเสริมเหล็ก (ลาน/ถนน)</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">พื้นที่ (ตร.ม.)</label>
+                <input id="const-area" type="number" min="1" step="1" value="120" oninput="calculateConstructionPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm tabular-nums focus:border-blue-500 outline-none min-h-[44px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">เกรดวัสดุ</label>
+                <select id="const-grade" onchange="calculateConstructionPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-xs sm:text-sm focus:border-blue-500 outline-none min-h-[44px]">
+                  <option value="0.88">ประหยัด</option>
+                  <option value="1.0" selected>มาตรฐาน</option>
+                  <option value="1.25">พรีเมียม</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">เผื่อเศษ (%)</label>
+                <input id="const-waste" type="number" min="0" max="25" step="1" value="5" oninput="calculateConstructionPreview()" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm tabular-nums focus:border-blue-500 outline-none min-h-[44px]" />
+              </div>
+            </div>
+
+            <div class="bg-gradient-to-br from-blue-50 to-slate-50 rounded-2xl p-4 border border-blue-200/80 space-y-2">
+              <div class="flex justify-between text-xs text-slate-600">
+                <span>อัตราค่าก่อสร้างเฉลี่ย (รวมเผื่อวัสดุ):</span>
+                <strong id="const-preview-unit" class="text-slate-900 tabular-nums">฿13,500 / ตร.ม.</strong>
+              </div>
+              <div class="flex justify-between text-xs text-slate-600">
+                <span>ประมาณการค่าวัสดุ (62%):</span>
+                <strong id="const-preview-mat" class="text-blue-800 tabular-nums">฿0</strong>
+              </div>
+              <div class="flex justify-between text-xs text-slate-600">
+                <span>ประมาณการค่าแรงงาน (38%):</span>
+                <strong id="const-preview-lab" class="text-blue-800 tabular-nums">฿0</strong>
+              </div>
+              <div class="pt-2 border-t border-blue-200/80 flex justify-between items-baseline">
+                <span class="text-xs font-bold text-slate-800">งบประมาณก่อสร้างรวม (ต้นทุนตรง):</span>
+                <span id="const-preview-total" class="text-lg font-extrabold text-blue-700 tabular-nums">฿0</span>
+              </div>
+            </div>
+
+            <button type="button" onclick="applyConstructionToBOQ()" class="w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition flex items-center justify-center gap-2 min-h-[48px]">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
+              <span>อัปเดตรายการ BOQ งานก่อสร้างลงตาราง</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">รายการ BOQ หมวดงานก่อสร้างปัจจุบัน</h3>
+                <p class="text-xs text-slate-500">ปรับแก้ปริมาณหรือเพิ่มรายการจากคลังราคากลางได้ทันที</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openCatalogModal('construction')" class="px-3 py-2 rounded-xl text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 transition min-h-[40px]">
+                  คลังราคาก่อสร้าง
+                </button>
+                <button type="button" onclick="openItemModal('construction')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition min-h-[40px]">
+                  + เพิ่มรายการเอง
+                </button>
+              </div>
+            </div>
+
+            <div id="construction-list-container" class="space-y-3 max-h-[440px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
+            <span class="font-semibold text-slate-600">รวมต้นทุนตรงเฉพาะงานก่อสร้าง:</span>
+            <span id="const-section-subtotal" class="text-lg font-extrabold text-blue-700 tabular-nums">฿0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         TAB 3: เครื่องมือคำนวณระบบโซลาร์เซลล์ อินเวอร์เตอร์ และจุดคุ้มทุน (Solar PV & ROI)
+         ========================================================================= -->
+    <div id="panel-solar" class="tab-panel hidden space-y-6 print:hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- ฟอร์มออกแบบขนาดระบบโซลาร์เซลล์ -->
+        <div class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm space-y-5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 mb-2">
+              Solar PV Sizing & Engineering ROI
+            </span>
+            <h2 class="text-lg font-bold text-slate-900">ออกแบบระบบโซลาร์เซลล์</h2>
+            <p class="text-xs text-slate-500 mt-1">คำนวณการใช้ไฟต่อวัน แนะนำขนาดอินเวอร์เตอร์มาตรฐาน และจุดคุ้มทุนสุทธิ</p>
+          </div>
+
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">ค่าไฟเฉลี่ย/เดือน (บาท)</label>
+                <input id="solar-bill" type="number" min="500" step="500" value="4200" oninput="onSolarBillInput()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">อัตราค่าไฟ (บาท/หน่วย)</label>
+                <input id="solar-tariff" type="number" min="1" max="15" step="0.05" value="4.40" oninput="onSolarBillInput()" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm tabular-nums focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none min-h-[44px]" />
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-xs font-semibold text-slate-700">สัดส่วนใช้ไฟช่วงกลางวัน (08:00–17:00 น.)</label>
+                <span id="solar-daytime-label" class="text-xs font-bold text-emerald-700 tabular-nums">65%</span>
+              </div>
+              <input id="solar-daytime-pct" type="range" min="20" max="100" step="5" value="65" oninput="onSolarBillInput()" class="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg" />
+              <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                <span>30% (ไม่อยู่บ้านกลางวัน)</span>
+                <span>65% (บ้านทั่วไป)</span>
+                <span>90%+ (ออฟฟิศ/โรงงาน)</span>
+              </div>
+            </div>
+
+            <!-- กล่องผลวิเคราะห์การใช้ไฟต่อวันและขนาดอินเวอร์เตอร์ -->
+            <div class="bg-gradient-to-br from-emerald-50 to-teal-50/50 rounded-2xl p-4 border border-emerald-200/90 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-600">ใช้ไฟเฉลี่ยรวมต่อวัน:</span>
+                <strong id="solar-daily-total-units" class="text-slate-900 tabular-nums">31.8 หน่วย/วัน</strong>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-600">ใช้ไฟช่วงกลางวัน (เป้าหมายโซลาร์):</span>
+                <strong id="solar-daily-daytime-units" class="text-emerald-800 tabular-nums">20.7 หน่วย/วัน</strong>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-600">กำลังผลิตไฟของระบบที่เลือก:</span>
+                <strong id="solar-daily-gen-units" class="text-blue-800 tabular-nums">19.9 หน่วย/วัน</strong>
+              </div>
+              <div class="pt-2 border-t border-emerald-200/80 flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">ขนาดอินเวอร์เตอร์ที่แนะนำ:</span>
+                <span id="solar-rec-inverter" class="text-sm font-extrabold text-emerald-700 tabular-nums">5 kW (1 เฟส)</span>
+              </div>
+              <p id="solar-inverter-note" class="text-[11px] text-slate-700 leading-relaxed bg-white/90 rounded-xl px-3 py-2 border border-emerald-100">
+                สัดส่วน DC/AC Ratio = 1.08 อยู่ในเกณฑ์มาตรฐานวิศวกรรม (1.00–1.25)
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">ขนาดแผงรวม (kWp)</label>
+                <input id="solar-kwp" type="number" min="1" step="0.5" value="5" oninput="onSolarKwpInput()" class="w-full rounded-xl border border-emerald-400 bg-emerald-50/40 px-3.5 py-2.5 text-sm font-bold text-emerald-900 tabular-nums focus:border-emerald-500 outline-none min-h-[44px]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">ประเภทระบบ</label>
+                <select id="solar-system-type" onchange="calculateSolarPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-500 outline-none min-h-[44px]">
+                  <option value="ongrid">On-Grid (ลดค่าไฟกลางวัน)</option>
+                  <option value="hybrid">Hybrid (มีแบตสำรองไฟ)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">ระบบไฟ</label>
+                <select id="solar-phase" onchange="calculateSolarPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-sm focus:border-emerald-500 outline-none min-h-[44px]">
+                  <option value="1P" selected>1 เฟส</option>
+                  <option value="3P">3 เฟส</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">ขนาดแผง</label>
+                <select id="solar-panel-watt" onchange="calculateSolarPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-sm focus:border-emerald-500 outline-none min-h-[44px]">
+                  <option value="580">580W</option>
+                  <option value="600" selected>600W</option>
+                  <option value="620">620W</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">หลังคา</label>
+                <select id="solar-roof" onchange="calculateSolarPreview()" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-sm focus:border-emerald-500 outline-none min-h-[44px]">
+                  <option value="metalsheet">เมทัลชีท</option>
+                  <option value="tile">กระเบื้อง</option>
+                  <option value="concrete">ดาดฟ้าปูน</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="solar-battery-box" class="hidden bg-amber-50/80 rounded-2xl p-3.5 border border-amber-200">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs font-semibold text-amber-900">ความจุแบตเตอรี่ Lithium LFP (kWh)</label>
+                <span id="solar-bat-label" class="text-xs font-bold text-amber-800 tabular-nums">10 kWh</span>
+              </div>
+              <input id="solar-battery-kwh" type="range" min="5" max="50" step="5" value="10" oninput="calculateSolarPreview()" class="w-full accent-amber-600 cursor-pointer" />
+            </div>
+
+            <button type="button" onclick="applySolarToBOQ()" class="w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2 min-h-[48px]">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+              <span>อัปเดตรายการอุปกรณ์ Solar PV ลงตาราง BOQ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ผลวิเคราะห์ด้านเทคนิค ความคุ้มทุน (ROI) และรายการ BOQ โซลาร์เซลล์ -->
+        <div class="lg:col-span-7 space-y-6">
+          <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 class="text-base font-bold text-slate-900">ผลวิเคราะห์ทางวิศวกรรมและความคุ้มทุน (Solar ROI)</h3>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">อิงยอดเสนอขายสุทธิจริง</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+              <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                <span class="text-[11px] font-semibold text-slate-500">แผง & อินเวอร์เตอร์</span>
+                <div id="solar-stat-panels" class="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5 tabular-nums">9 แผง (5.4 kWp)</div>
+                <div id="solar-stat-area" class="text-[11px] text-slate-500 tabular-nums mt-0.5">Inv 5 kW • ~25 ตร.ม.</div>
+              </div>
+              <div class="bg-emerald-50/70 rounded-2xl p-3.5 border border-emerald-200/80">
+                <span class="text-[11px] font-semibold text-emerald-700">ประหยัดค่าไฟ/เดือน</span>
+                <div id="solar-stat-savings" class="text-sm sm:text-base font-extrabold text-emerald-800 mt-0.5 tabular-nums">฿2,627</div>
+                <div id="solar-stat-yearly" class="text-[11px] text-emerald-700 tabular-nums mt-0.5">฿31,524 / ปี</div>
+              </div>
+              <div class="bg-amber-50/70 rounded-2xl p-3.5 border border-amber-200/80">
+                <span class="text-[11px] font-semibold text-amber-800">ระยะเวลาคืนทุนสุทธิ</span>
+                <div id="solar-stat-payback" class="text-sm sm:text-base font-extrabold text-amber-900 mt-0.5 tabular-nums">4.8 ปี</div>
+                <div id="solar-stat-10yr-net" class="text-[11px] text-amber-700 tabular-nums mt-0.5">กำไรปีที่ 10: +฿148k</div>
+              </div>
+              <div class="bg-blue-50/70 rounded-2xl p-3.5 border border-blue-200/80">
+                <span class="text-[11px] font-semibold text-blue-700">งบลงทุนเสนอขายสุทธิ</span>
+                <div id="solar-stat-total-est" class="text-sm sm:text-base font-extrabold text-blue-900 mt-0.5 tabular-nums">฿138,312</div>
+                <div id="solar-stat-per-watt" class="text-[11px] text-blue-700 tabular-nums mt-0.5">฿25.61/Wp</div>
+              </div>
+            </div>
+
+            <!-- กราฟแท่งเปรียบเทียบกระแสเงินสดสะสม 10 ปี พร้อมเส้นจุดคุ้มทุน -->
+            <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/70">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span class="text-xs font-bold text-slate-700">ผลประหยัดสะสมสุทธิ 10 ปี (หักค่าล้างแผง 1.5%/ปี & แผงเสื่อม 0.55%/ปี)</span>
+                <div class="flex items-center gap-3 text-[10px] font-semibold">
+                  <span class="flex items-center gap-1 text-amber-700"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span>ช่วงคืนทุน</span>
+                  <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>กำไรสุทธิ</span>
+                </div>
+              </div>
+              <div id="solar-roi-chart" class="w-full h-40"></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">รายการ BOQ หมวดงานโซลาร์เซลล์ปัจจุบัน</h3>
+                <p class="text-xs text-slate-500">รวมค่าวัสดุอุปกรณ์ ค่าแรงติดตั้ง และค่าขออนุญาตขนานไฟ</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="loadSolar5KwPreset()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition min-h-[40px]">
+                  ชุดตัวอย่าง 5 kW
+                </button>
+                <button type="button" onclick="openCatalogModal('solar')" class="px-3 py-2 rounded-xl text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 transition min-h-[40px]">
+                  คลังอุปกรณ์
+                </button>
+                <button type="button" onclick="openItemModal('solar')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition min-h-[40px]">
+                  + เพิ่มรายการ
+                </button>
+              </div>
+            </div>
+
+            <div id="solar-list-container" class="space-y-3 max-h-[340px] overflow-y-auto pr-1"></div>
+
+            <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-sm">
+              <span class="font-semibold text-slate-600">รวมต้นทุนตรงเฉพาะงานโซลาร์เซลล์:</span>
+              <span id="solar-section-subtotal" class="text-lg font-extrabold text-emerald-700 tabular-nums">฿0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== แถบสรุปยอดติดด้านล่างสำหรับมือถือ (Mobile Sticky Footer) ==================== -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur-md text-white px-4 py-3 border-t border-slate-800 flex items-center justify-between gap-3 md:hidden print:hidden">
+    <div class="min-w-0">
+      <span class="text-[10px] text-slate-400 block truncate">ยอดเสนอราคาสุทธิ (Grand Total)</span>
+      <span id="mobile-sticky-total" class="text-lg font-extrabold text-emerald-400 tabular-nums">฿0</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" onclick="openCatalogModal()" class="px-3 py-2.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 min-h-[42px]">
+        คลังราคา
+      </button>
+      <button type="button" onclick="openItemModal()" class="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 min-h-[42px]">
+        + เพิ่ม
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== JavaScript Logic ทั้งหมดของแอปพลิเคชัน ==================== -->
+  <script>
+    /**
+     * คีย์จัดเก็บ Workspace หลายโครงการลง LocalStorage
+     */
+    const WORKSPACE_STORAGE_KEY = 'smartboq_solarest_workspace_v4';
+
+    /**
+     * หมวดหมู่ย่อยแยกตามกลุ่มงานหลัก
+     */
+    const CATEGORIES = {
+      construction: [
+        '1. งานโครงสร้างและฐานราก',
+        '2. งานสถาปัตยกรรม ผนัง และหลังคา',
+        '3. งานระบบไฟฟ้าและประปา',
+        '4. งานปรับปรุงพื้นที่และเบ็ดเตล็ด'
+      ],
+      solar: [
+        '1. แผงโซลาร์เซลล์ (PV Modules)',
+        '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)',
+        '3. โครงสร้างจับยึดและอุปกรณ์ป้องกัน (Mounting & BOS)',
+        '4. ค่าแรงติดตั้งและขออนุญาตขนานไฟ'
+      ]
+    };
+
+    /**
+     * คลังราคากลางมาตรฐานสำหรับกดเพิ่มรายการลง BOQ ได้อย่างรวดเร็ว
+     */
+    const QUICK_CATALOG = [
+      { domain: 'solar', category: '1. แผงโซลาร์เซลล์ (PV Modules)', name: 'แผงโซลาร์เซลล์ Tier-1 N-Type Monocrystalline ขนาด 600W', qty: 9, unit: 'แผง', matPrice: 4200, labPrice: 350 },
+      { domain: 'solar', category: '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)', name: 'อินเวอร์เตอร์ On-Grid ขนาด 5 kW (1 เฟส) พร้อม Smart Meter กันย้อน', qty: 1, unit: 'ชุด', matPrice: 22500, labPrice: 2500 },
+      { domain: 'solar', category: '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)', name: 'อินเวอร์เตอร์ Hybrid ขนาด 5 kW (1 เฟส) รองรับแบตเตอรี่สำรองไฟ', qty: 1, unit: 'ชุด', matPrice: 34000, labPrice: 3000 },
+      { domain: 'solar', category: '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)', name: 'อินเวอร์เตอร์ On-Grid ขนาด 10 kW (3 เฟส) พร้อม Smart Meter กันย้อน', qty: 1, unit: 'ชุด', matPrice: 48000, labPrice: 3800 },
+      { domain: 'solar', category: '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)', name: 'แบตเตอรี่ Lithium LFP แรงดันต่ำ 51.2V 100Ah (5.12 kWh)', qty: 1, unit: 'ลูก', matPrice: 45000, labPrice: 2000 },
+      { domain: 'solar', category: '3. โครงสร้างจับยึดและอุปกรณ์ป้องกัน (Mounting & BOS)', name: 'ชุดรางอลูมิเนียม Mounting, ตู้ Combiner AC/DC Surge และสาย PV1-F', qty: 5, unit: 'kWp', matPrice: 3600, labPrice: 1450 },
+      { domain: 'solar', category: '4. ค่าแรงติดตั้งและขออนุญาตขนานไฟ', name: 'ค่าดำเนินการขออนุญาตขนานไฟฟ้า (กฟภ./กฟน. และ กกพ.) พร้อมทดสอบระบบ', qty: 1, unit: 'งาน', matPrice: 4500, labPrice: 10000 },
+      { domain: 'solar', category: '4. ค่าแรงติดตั้งและขออนุญาตขนานไฟ', name: 'บริการล้างทำความสะอาดแผงและตรวจเช็กระบบประจำปี', qty: 1, unit: 'ครั้ง', matPrice: 500, labPrice: 2500 },
+      { domain: 'construction', category: '1. งานโครงสร้างและฐานราก', name: 'งานเทพื้นคอนกรีตเสริมเหล็ก 240 ksc หนา 15 ซม. พร้อมไวร์เมช 4 มม.', qty: 50, unit: 'ตร.ม.', matPrice: 720, labPrice: 430 },
+      { domain: 'construction', category: '1. งานโครงสร้างและฐานราก', name: 'งานโครงหลังคาเหล็กกล่องกัลวาไนซ์ ทาสีกันสนิมและสีจริง', qty: 40, unit: 'ตร.ม.', matPrice: 1350, labPrice: 750 },
+      { domain: 'construction', category: '2. งานสถาปัตยกรรม ผนัง และหลังคา', name: 'งานมุงหลังคาเมทัลชีทหนา 0.40 มม. บุฉนวน PU Foam หนา 25 มม.', qty: 40, unit: 'ตร.ม.', matPrice: 650, labPrice: 320 },
+      { domain: 'construction', category: '2. งานสถาปัตยกรรม ผนัง และหลังคา', name: 'งานก่อผนังอิฐมวลเบาหนา 7.5 ซม. พร้อมฉาบปูนเรียบทั้ง 2 ด้าน', qty: 30, unit: 'ตร.ม.', matPrice: 480, labPrice: 350 },
+      { domain: 'construction', category: '2. งานสถาปัตยกรรม ผนัง และหลังคา', name: 'งานปูกระเบื้องแกรนิตโต้ 60x60 ซม. พร้อมปูนกาวและยาแนว', qty: 30, unit: 'ตร.ม.', matPrice: 550, labPrice: 380 },
+      { domain: 'construction', category: '2. งานสถาปัตยกรรม ผนัง และหลังคา', name: 'งานทาสีน้ำอะคริลิกภายนอก-ภายใน เกรดกึ่งเงา (รองพื้น 1 + ทับหน้า 2 เที่ยว)', qty: 60, unit: 'ตร.ม.', matPrice: 110, labPrice: 95 },
+      { domain: 'construction', category: '3. งานระบบไฟฟ้าและประปา', name: 'งานเดินสายไฟเมน + ตู้ Consumer Unit 10 ช่อง พร้อมระบบกราวด์มาตรฐาน', qty: 1, unit: 'ชุด', matPrice: 9500, labPrice: 5500 }
+    ];
+
+    /**
+     * แปลงตัวเลขเงินบาทเป็นคำอ่านภาษาไทยมาตรฐานสำหรับใบเสนอราคา
+     */
+    function convertSixDigitsThai(chunkStr) {
+      const digits = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+      const units = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
+      const cleaned = chunkStr.replace(/^0+/, '');
+      if (!cleaned) return '';
+      let out = '';
+      const len = cleaned.length;
+      for (let i = 0; i < len; i++) {
+        const d = parseInt(cleaned[i], 10);
+        const pos = len - 1 - i;
+        if (d === 0) continue;
+        if (pos === 0 && d === 1 && len > 1) {
+          out += 'เอ็ด';
+        } else if (pos === 1 && d === 2) {
+          out += 'ยี่สิบ';
+        } else if (pos === 1 && d === 1) {
+          out += 'สิบ';
+        } else {
+          out += digits[d] + units[pos];
         }
+      }
+      return out;
+    }
 
-        window.addEventListener('resize', adjustSignScale);
-        window.addEventListener('DOMContentLoaded', () => {
-            adjustSignScale();
-            // ป้องกันการกดปุ่ม Enter ตอนแก้ไขข้อความบนป้ายเพื่อไม่ให้บรรทัดพัง
-            document.querySelectorAll('[contenteditable="true"]').forEach(el => {
-                el.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        el.blur();
-                    }
-                });
-            });
-        });
+    function toThaiBahtText(amount) {
+      const num = Math.max(0, Number(amount) || 0);
+      const [intPart, decPart] = num.toFixed(2).split('.');
+      if (intPart === '0' && decPart === '00') return 'ศูนย์บาทถ้วน';
 
-        // ซิงค์ข้อมูลจากช่อง Input ด้านซ้าย ไปยังตัวป้าย
-        function syncFromInputs() {
-            document.getElementById('sign-header').innerText = document.getElementById('input-header').value;
-            document.getElementById('sign-main1').innerText = document.getElementById('input-main1').value;
-            document.getElementById('sign-main2').innerText = document.getElementById('input-main2').value;
-            document.getElementById('sign-fine').innerText = document.getElementById('input-fine').value;
-            document.getElementById('sign-footer').innerText = document.getElementById('input-footer').value;
-            
-            const phoneVal = document.getElementById('input-phone').value.trim();
-            const phoneWrapper = document.getElementById('phone-wrapper');
-            const signPhone = document.getElementById('sign-phone');
-            signPhone.innerText = phoneVal;
-            phoneWrapper.style.display = phoneVal ? 'block' : 'none';
+      let intText = '';
+      let remaining = intPart;
+      let chunkIndex = 0;
+      while (remaining.length > 0) {
+        const chunk = remaining.slice(-6);
+        remaining = remaining.slice(0, -6);
+        const text = convertSixDigitsThai(chunk);
+        if (text) {
+          intText = text + 'ล้าน'.repeat(chunkIndex) + intText;
         }
+        chunkIndex++;
+      }
 
-        // ซิงค์ข้อมูลเมื่อผู้ใช้คลิกแก้ไขข้อความบนป้ายโดยตรง กลับมายังช่อง Input (แก้บั๊กข้อมูลทับกัน)
-        function syncFromSign(field) {
-            const signEl = document.getElementById(`sign-${field}`);
-            const inputEl = document.getElementById(`input-${field}`);
-            if (signEl && inputEl) {
-                inputEl.value = signEl.innerText;
-            }
+      let result = intText ? intText + 'บาท' : '';
+      if (decPart === '00') {
+        result += 'ถ้วน';
+      } else {
+        result += convertSixDigitsThai(decPart) + 'สตางค์';
+      }
+      return result;
+    }
+
+    /**
+     * สร้างอ็อบเจกต์โครงการมาตรฐาน (ชุดตัวอย่างโซลาร์เซลล์ 5 kW)
+     */
+    function createDefaultProject(isBlank = false) {
+      const today = new Date().toISOString().split('T')[0];
+      const suffix = String(Math.floor(100 + Math.random() * 900));
+      return {
+        id: 'proj-' + Date.now() + '-' + suffix,
+        updatedAt: new Date().toISOString(),
+        meta: {
+          project: isBlank ? 'โครงการใหม่ (ระบุชื่อโครงการ)' : 'โครงการติดตั้งระบบ Solar Rooftop ขนาด 5 kW (1 เฟส On-Grid)',
+          client: isBlank ? '' : 'คุณสมชาย ใจดี',
+          clientAddress: isBlank ? '' : 'อ.เมือง จ.พะเยา',
+          contractor: 'บริษัท เอ็นจิเนียริ่ง แอนด์ โซลาร์ จำกัด',
+          contractorPhone: 'โทร 081-234-5678 | LINE: @smartboq',
+          date: today,
+          docNo: `QT-2026-${suffix}`,
+          validityDays: 30,
+          warrantyNote: '1. รับประกันงานติดตั้งและโครงสร้างรั่วซึม 2 ปีเต็ม\n2. รับประกันแผงโซลาร์เซลล์ (ประสิทธิภาพการผลิต) 25 ปี และอินเวอร์เตอร์ 10 ปี ตามเงื่อนไขผู้ผลิต\n3. ราคานี้รวมค่าขนส่ง ค่าแรงติดตั้ง และดำเนินการยื่นขออนุญาตขนานไฟฟ้าเรียบร้อยแล้ว'
+        },
+        settings: {
+          profitPct: 15,
+          contingencyPct: 5,
+          includeVat: true,
+          discountAmount: 0,
+          hideProfitForCustomer: false,
+          laborOnlyMode: false
+        },
+        payments: [
+          { id: 'pay-1', title: 'งวดที่ 1: มัดจำยืนยันสั่งซื้อและจองคิวติดตั้ง', percent: 40 },
+          { id: 'pay-2', title: 'งวดที่ 2: วันส่งมอบอุปกรณ์หลักถึงหน้างาน', percent: 40 },
+          { id: 'pay-3', title: 'งวดที่ 3: ติดตั้ง ทดสอบระบบ และส่งมอบงานแล้วเสร็จ', percent: 20 }
+        ],
+        solarConfig: {
+          bill: 4200,
+          tariff: 4.40,
+          daytimePct: 65,
+          kwp: 5,
+          sysType: 'ongrid',
+          phase: '1P',
+          panelWatt: 600,
+          roof: 'metalsheet',
+          batKwh: 10
+        },
+        items: isBlank ? [] : [
+          {
+            id: 's-5kw-1',
+            domain: 'solar',
+            autoGeneratedSolar: true,
+            category: '1. แผงโซลาร์เซลล์ (PV Modules)',
+            name: 'แผงโซลาร์เซลล์ Tier-1 N-Type Monocrystalline ขนาด 600W (รวมกำลังผลิต 5.40 kWp)',
+            qty: 9,
+            unit: 'แผง',
+            matPrice: 4200,
+            labPrice: 350
+          },
+          {
+            id: 's-5kw-2',
+            domain: 'solar',
+            autoGeneratedSolar: true,
+            category: '2. อินเวอร์เตอร์และแบตเตอรี่ (Inverter & ESS)',
+            name: 'เครื่องแปลงกระแสไฟฟ้า On-Grid Inverter ขนาด 5 kW ระบบ 1 เฟส (DC/AC 1.08) พร้อม Smart Meter กันย้อน',
+            qty: 1,
+            unit: 'ชุด',
+            matPrice: 22500,
+            labPrice: 2500
+          },
+          {
+            id: 's-5kw-3',
+            domain: 'solar',
+            autoGeneratedSolar: true,
+            category: '3. โครงสร้างจับยึดและอุปกรณ์ป้องกัน (Mounting & BOS)',
+            name: 'ชุดรางอลูมิเนียม Mounting Rail, ตู้ Combiner AC/DC Surge Protection, สายไฟ PV1-F 4 sq.mm. และระบบกราวด์',
+            qty: 5.4,
+            unit: 'kWp',
+            matPrice: 3600,
+            labPrice: 1450
+          },
+          {
+            id: 's-5kw-4',
+            domain: 'solar',
+            autoGeneratedSolar: true,
+            category: '4. ค่าแรงติดตั้งและขออนุญาตขนานไฟ',
+            name: 'ค่าดำเนินการยื่นขออนุญาตขนานไฟฟ้า (กฟภ./กฟน. และ กกพ.) พร้อมทดสอบระบบและรับประกันงานติดตั้ง',
+            qty: 1,
+            unit: 'งาน',
+            matPrice: 4500,
+            labPrice: 10000
+          }
+        ]
+      };
+    }
+
+    /**
+     * โหลด Workspace (รองรับหลายโครงการ) จาก LocalStorage
+     */
+    let workspace = (function loadWorkspace() {
+      try {
+        const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+            return parsed;
+          }
         }
+      } catch (err) {
+        console.warn('ไม่สามารถอ่าน Workspace จาก LocalStorage ได้:', err);
+      }
+      const initialProj = createDefaultProject(false);
+      return {
+        activeProjectId: initialProj.id,
+        projects: [initialProj]
+      };
+    })();
 
-        // เปลี่ยนชุดข้อความสำเร็จรูป พร้อมอัปเดตสถานะปุ่มที่เลือก
-        function setPreset(type) {
-            const presets = {
-                steal: {
-                    header: 'ประกาศเตือน!',
-                    main1: 'ห้ามขโมยเห็ดฟาง',
-                    main2: 'ก่อนได้รับอนุญาต',
-                    fine: 'ฝ่าฝืนปรับ 2,000 - 5,000 บาท'
-                },
-                pick: {
-                    header: 'ประกาศห้ามเข้า-ห้ามเก็บ!',
-                    main1: 'ห้ามเก็บเห็ดฟาง',
-                    main2: 'ก่อนได้รับอนุญาตเด็ดขาด',
-                    fine: 'ฝ่าฝืนปรับ 2,000 - 5,000 บาท'
-                },
-                strict: {
-                    header: 'พื้นที่ส่วนบุคคล!',
-                    main1: 'ห้ามลักขโมยเห็ดฟาง',
-                    main2: 'จับได้ส่งดำเนินคดีตำรวจทันที',
-                    fine: 'มีโทษปรับ 2,000 - 5,000 บาท'
-                }
-            };
+    /**
+     * คืนค่าอ็อบเจกต์โครงการที่กำลังเปิดใช้งานอยู่
+     */
+    function getActiveProject() {
+      let proj = workspace.projects.find(p => p.id === workspace.activeProjectId);
+      if (!proj) {
+        proj = workspace.projects[0] || createDefaultProject(false);
+        if (!workspace.projects.length) workspace.projects.push(proj);
+        workspace.activeProjectId = proj.id;
+      }
+      return proj;
+    }
 
-            const selected = presets[type];
-            if (selected) {
-                document.getElementById('input-header').value = selected.header;
-                document.getElementById('input-main1').value = selected.main1;
-                document.getElementById('input-main2').value = selected.main2;
-                document.getElementById('input-fine').value = selected.fine;
-                syncFromInputs();
-            }
+    function saveWorkspace() {
+      try {
+        const proj = getActiveProject();
+        proj.updatedAt = new Date().toISOString();
+        localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+      } catch (err) {
+        console.warn('บันทึก Workspace ไม่สำเร็จ:', err);
+      }
+    }
 
-            // อัปเดตไฮไลท์ปุ่มที่ถูกเลือก
-            ['steal', 'pick', 'strict'].forEach(key => {
-                const btn = document.getElementById(`btn-preset-${key}`);
-                const badge = btn.querySelector('span:nth-child(2)');
-                if (key === type) {
-                    btn.className = "preset-btn text-left px-3 py-2 rounded-lg border-2 border-red-600 bg-red-50 text-red-900 text-xs font-bold transition flex items-center justify-between";
-                    if (!badge) {
-                        const newBadge = document.createElement('span');
-                        newBadge.className = "text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded shrink-0 ml-2";
-                        newBadge.innerText = "เลือกอยู่";
-                        btn.appendChild(newBadge);
-                    }
-                } else {
-                    btn.className = "preset-btn text-left px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 transition flex items-center justify-between";
-                    if (badge) badge.remove();
-                }
-            });
-        }
+    /**
+     * ฟังก์ชันจัดรูปแบบตัวเลขเงินบาทและป้องกัน XSS
+     */
+    function formatCurrency(num, decimals = 0) {
+      const val = Number(num) || 0;
+      return '฿' + val.toLocaleString('th-TH', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
 
-        function toggleCCTV() {
-            const badge = document.getElementById('cctv-badge');
-            const checked = document.getElementById('toggle-cctv').checked;
-            badge.style.display = checked ? 'flex' : 'none';
-        }
+    function formatNumber(num, decimals = 2) {
+      const val = Number(num) || 0;
+      return val.toLocaleString('th-TH', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
 
-        function toggleEyelets() {
-            const eyelets = document.getElementById('eyelets-layer');
-            const checked = document.getElementById('toggle-eyelets').checked;
-            eyelets.classList.toggle('hidden', !checked);
-        }
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
 
-        function setTheme(theme) {
-            const sign = document.getElementById('printable-sign');
-            const headerBg = document.getElementById('sign-header-bg');
-            const headerText = document.getElementById('sign-header');
-            const main1 = document.getElementById('sign-main1');
-            const main2 = document.getElementById('sign-main2');
-            const footer = document.getElementById('sign-footer');
-            const fineBox = document.getElementById('fine-box');
-            const fineText = document.getElementById('sign-fine');
+    /**
+     * แจ้งเตือน Toast และโมดัลยืนยัน (ไม่ใช้ alert/confirm)
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const styleClass = type === 'error'
+        ? 'bg-rose-900 text-white border-rose-700'
+        : type === 'info'
+          ? 'bg-slate-900 text-white border-slate-700'
+          : 'bg-emerald-900 text-white border-emerald-700';
 
-            // อัปเดตสถานะกรอบปุ่มเลือกสี
-            ['red', 'yellow', 'dark'].forEach(t => {
-                const btn = document.getElementById(`theme-${t}`);
-                btn.classList.toggle('ring-2', t === theme);
-                btn.classList.toggle('ring-offset-2', t === theme);
-                btn.classList.toggle('ring-red-600', t === theme);
-            });
-
-            if (theme === 'red') {
-                sign.className = "w-full h-full bg-white border-[16px] border-red-600 rounded-3xl shadow-2xl flex flex-col justify-between overflow-hidden relative";
-                headerBg.className = "bg-red-600 text-white py-4 px-10 flex items-center justify-center gap-5 shadow-md relative shrink-0";
-                headerText.className = "text-6xl font-black tracking-wider uppercase text-center text-yellow-300 drop-shadow-[0_3px_3px_rgba(0,0,0,0.4)] leading-tight";
-                main1.className = "text-[76px] font-black text-red-600 tracking-tight leading-none text-shadow-sm inline-block";
-                main2.className = "text-[56px] font-extrabold text-slate-900 tracking-tight leading-tight inline-block";
-                footer.className = "text-xl font-bold text-slate-700 text-center";
-                fineBox.className = "w-full bg-yellow-400 border-4 border-slate-900 rounded-2xl py-3.5 px-6 shadow-lg text-center";
-                fineText.className = "text-5xl font-black text-slate-900 tracking-wide leading-tight";
-            } else if (theme === 'yellow') {
-                sign.className = "w-full h-full bg-amber-300 border-[16px] border-slate-900 rounded-3xl shadow-2xl flex flex-col justify-between overflow-hidden relative";
-                headerBg.className = "bg-slate-900 text-white py-4 px-10 flex items-center justify-center gap-5 shadow-md relative shrink-0";
-                headerText.className = "text-6xl font-black tracking-wider uppercase text-center text-amber-400 leading-tight";
-                main1.className = "text-[72px] font-black text-red-700 tracking-tight leading-none bg-white px-8 py-2 rounded-2xl inline-block shadow-md";
-                main2.className = "text-[54px] font-extrabold text-slate-900 tracking-tight leading-tight inline-block mt-1";
-                footer.className = "text-xl font-extrabold text-slate-900 text-center";
-                fineBox.className = "w-full bg-red-600 border-4 border-white rounded-2xl py-3.5 px-6 shadow-lg text-center";
-                fineText.className = "text-5xl font-black text-white tracking-wide leading-tight";
-            } else if (theme === 'dark') {
-                sign.className = "w-full h-full bg-slate-900 border-[16px] border-red-600 rounded-3xl shadow-2xl flex flex-col justify-between overflow-hidden relative";
-                headerBg.className = "bg-red-600 text-white py-4 px-10 flex items-center justify-center gap-5 shadow-md relative shrink-0";
-                headerText.className = "text-6xl font-black tracking-wider uppercase text-center text-white leading-tight";
-                main1.className = "text-[76px] font-black text-yellow-400 tracking-tight leading-none inline-block";
-                main2.className = "text-[56px] font-extrabold text-white tracking-tight leading-tight inline-block";
-                footer.className = "text-xl font-bold text-slate-300 text-center";
-                fineBox.className = "w-full bg-red-600 border-4 border-yellow-400 rounded-2xl py-3.5 px-6 shadow-lg text-center";
-                fineText.className = "text-5xl font-black text-white tracking-wide leading-tight";
-            }
-        }
-
-        function showStatus(message, isError = false) {
-            const statusEl = document.getElementById('status-msg');
-            statusEl.innerText = message;
-            statusEl.className = isError
-                ? "text-xs font-bold text-center py-2 px-3 rounded-lg bg-red-50 text-red-700 border border-red-200 block"
-                : "text-xs font-bold text-center py-2 px-3 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 block";
-            setTimeout(() => {
-                statusEl.classList.add('hidden');
-            }, 4000);
-        }
-
-        // ฟังก์ชันดาวน์โหลดป้ายเป็นรูปภาพ PNG ความละเอียดสูง (ใช้งานได้จริงทุกอุปกรณ์)
-        async function downloadSignImage() {
-            const btnText = document.getElementById('download-btn-text');
-            const scaleContainer = document.getElementById('sign-scale-container');
-            const sign = document.getElementById('printable-sign');
-            const pingAnim = document.querySelector('.ping-anim');
-
-            const prevTransform = scaleContainer.style.transform;
-            btnText.innerText = 'กำลังสร้างไฟล์รูปภาพความละเอียดสูง...';
-
-            try {
-                // รีเซ็ต scale ชั่วคราวเพื่อให้ได้ภาพขนาดเต็ม 2244x1586 px (คมชัดระดับพิมพ์ไวนิล/A4)
-                scaleContainer.style.transform = 'none';
-                if (pingAnim) pingAnim.style.display = 'none';
-
-                const canvas = await html2canvas(sign, {
-                    scale: 2,
-                    useCORS: true,
-                    backgroundColor: null,
-                    logging: false
-                });
-
-                const imageURL = canvas.toDataURL('image/png', 1.0);
-                const link = document.createElement('a');
-                link.download = 'ป้ายห้ามขโมยเห็ดฟาง.png';
-                link.href = imageURL;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-
-                showStatus('✅ ดาวน์โหลดรูปภาพป้ายสำเร็จ! นำไฟล์ไปสั่งพิมพ์ได้เลย');
-            } catch (err) {
-                console.error(err);
-                showStatus('⚠️ ไม่สามารถสร้างรูปภาพได้ กรุณาใช้ปุ่มสั่งพิมพ์/PDF แทน', true);
-            } finally {
-                scaleContainer.style.transform = prevTransform;
-                if (pingAnim) pingAnim.style.display = '';
-                btnText.innerText = 'ดาวน์โหลดเป็นรูปภาพ (PNG คมชัดสูง)';
-            }
-        }
-
-        // ฟังก์ชันสั่งพิมพ์พร้อมจัดการขนาดกระดาษ
-        function printSign() {
-            window.print();
-        }
-    </script>
-</body>
-</html>
+      toast.className = `${styleClass} border px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-all duration-300 transform translate-y-2 opacity-0`;
+      toast.innerHTML = `
+        <span class="w-2.5 h-2.5 rounded-full ${type === 'error' ? 'bg-rose-400' : type === 'info' ? 'bg-sky-400' :
